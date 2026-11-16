@@ -40,8 +40,8 @@ def setup_logger() -> None:
 
     logger.add(sys.stderr, colorize=None, format=CONSOLE_FORMAT, level="WARNING")
 
-    # File logging is optional: if the log folder isn't writable, keep running
-    # with console logs instead of crashing.
+    # File logging is optional: if the log folder isn't writable (e.g. Docker
+    # created ./logs as root), keep running with console logs instead of crashing.
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
 
