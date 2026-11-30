@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
+
+SUPPORTED_PLATFORM = "linux"
 
 
 class ConfigError(ValueError):
@@ -67,7 +70,18 @@ def _validate_procfs(path: str) -> None:
             )
 
 
+def _validate_platform() -> None:
+    if not sys.platform.startswith(SUPPORTED_PLATFORM):
+        raise ConfigError(
+            "system-monitor supports Linux hosts only: it reads /proc for CPU "
+            "and memory data, and the Docker setup mounts the host's procfs. "
+            "Windows and macOS do not provide a Linux-style procfs."
+        )
+
+
 def load_config() -> Config:
+    _validate_platform()
+
     bot_key = _env_text("BOT_KEY", "")
     chat_id = _env_text("CHAT_ID", "")
 
