@@ -1,5 +1,23 @@
+# Secrets
 .env
+.env.*
+
+# Version control
 .git
+.gitignore
+
+# Local environment / venv
+.venv/
+venv/
+
+# Logs
 logs/
+
+# Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Docs / metadata not needed at runtime
+README.md
+LICENSE
+.dockerignore

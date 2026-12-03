@@ -1,4 +1,15 @@
-.env
-logs/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Environment
+.env
+.venv/
+venv/
+
+# Logs
+logs/
+
+# Editor / OS
+.idea/
+.vscode/

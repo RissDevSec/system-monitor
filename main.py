@@ -1,101 +1,50 @@
-import os
+"""Entrypoint for the system monitor."""
 
-import psutil
+from __future__ import annotations
+
+from dotenv import load_dotenv
 from loguru import logger
 
+from alerts import AlertTracker
+from config import Config, ConfigError, load_config
 from logger_config import setup_logger
-from notifier import message_warning
-
-PROCFS_PATH = os.getenv("PROCFS_PATH", "/proc")
-DISK_PATH = os.getenv("DISK_PATH", "/")
-psutil.PROCFS_PATH = PROCFS_PATH
-
-state = {
-    "cpu": False,
-    "ram": False,
-    "disk": False,
-}
-
-TELEGRAM_WARNING_ICON = "\N{WARNING SIGN}\N{VARIATION SELECTOR-16}"
-TELEGRAM_CHECK_ICON = "\N{WHITE HEAVY CHECK MARK}"
+from metrics import SystemMetricsCollector, build_metric_specs
+from monitor import SystemMonitor
+from notifier import TelegramNotifier
 
 
-def get_system():
-    cpu = round(psutil.cpu_percent(interval=2))
-    ram = psutil.virtual_memory()
-    disk = round(psutil.disk_usage(DISK_PATH).percent)
+def build_monitor(config: Config) -> SystemMonitor:
+    specs = build_metric_specs(config)
+    collector = SystemMetricsCollector(config.procfs_path, config.disk_path)
+    alerts = AlertTracker(
+        [spec.key for spec in specs],
+        config.repeat_interval,
+    )
+    notifier = TelegramNotifier(config.bot_key, config.chat_id)
 
-    return {
-        "cpu": cpu,
-        "ram": round(ram.percent),
-        "ram_used": ram.used / (2 ** 30),
-        "ram_total": ram.total / (2 ** 30),
-        "disk": disk,
-    }
+    return SystemMonitor(config, specs, collector, alerts, notifier)
 
 
-def evaluate_metric(key, percent, display_base, label, threshold=80):
-    is_warning = percent >= threshold
-
-    if is_warning:
-        display = f"{display_base} WARNING"
-    else:
-        display = display_base
-
-    alert_line = None
-    if is_warning and not state[key]:
-        alert_line = f"{TELEGRAM_WARNING_ICON} WARNING - {label} almost full!\n"
-        state[key] = True
-    elif not is_warning and state[key]:
-        alert_line = f"{TELEGRAM_CHECK_ICON} INFO - {label} back to normal\n"
-        state[key] = False
-
-    return display, alert_line
-
-
-def check_system():
-    data = get_system()
-    message = ""
-
-    cpu_display, cpu_alert = evaluate_metric("cpu", data["cpu"], f"{data['cpu']}%", "CPU")
-    if cpu_alert:
-        message += cpu_alert
-    data["cpu"] = cpu_display
-
-    ram_base = f"{data['ram']}% ({data['ram_used']:.1f}/{data['ram_total']:.1f} GB)"
-    ram_display, ram_alert = evaluate_metric("ram", data["ram"], ram_base, "RAM")
-    if ram_alert:
-        message += ram_alert
-    data["ram"] = ram_display
-
-    disk_display, disk_alert = evaluate_metric("disk", data["disk"], f"{data['disk']}%", "Disk")
-    if disk_alert:
-        message += disk_alert
-    data["disk"] = disk_display
-
-    if message:
-        message_warning(message)
-
-    return data
-
-
-def main():
+def main() -> int:
+    load_dotenv()
     setup_logger()
-    logger.info("System monitor started. Checking every 2 seconds. Press Ctrl+C to stop.")
-    logger.debug("Using PROCFS_PATH={} and DISK_PATH={}", PROCFS_PATH, DISK_PATH)
 
     try:
-        while True:
-            data = check_system()
-            status = f"CPU: {data['cpu']} | RAM: {data['ram']} | Disk: {data['disk']}"
+        config = load_config()
+    except ConfigError as error:
+        logger.error("Invalid configuration: {}", error)
+        return 1
 
-            if any(state.values()):
-                logger.warning(status)
-            else:
-                logger.info(status)
-    except KeyboardInterrupt:
-        logger.info("Stopped.")
+    try:
+        monitor = build_monitor(config)
+        monitor.register_signals()
+        monitor.run()
+    except Exception:
+        logger.exception("Fatal error, system monitor stopped")
+        return 1
+
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

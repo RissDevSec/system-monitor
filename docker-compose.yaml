@@ -2,22 +2,33 @@ services:
   system-monitor:
     container_name: system-monitor
     restart: unless-stopped
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: system-monitor:latest
-    environment:
-      - CHAT_ID=${CHAT_ID}
-      - BOT_KEY=${BOT_KEY}
-      - PROCFS_PATH=${PROCFS_PATH}
-      - DISK_PATH=${DISK_PATH}
-      - DEBUG=${DEBUG:-0}
+    init: true
+    stop_grace_period: 15s
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: system-monitor:latest
+    environment:
+      - "CHAT_ID=${CHAT_ID:?CHAT_ID is required (copy .env.example to .env)}"
+      - "BOT_KEY=${BOT_KEY:?BOT_KEY is required (copy .env.example to .env)}"
+      - PROCFS_PATH=${PROCFS_PATH:-/host/proc}
+      - DISK_PATH=${DISK_PATH:-/host/disk}
+      - CPU_THRESHOLD=${CPU_THRESHOLD:-80}
+      - RAM_THRESHOLD=${RAM_THRESHOLD:-80}
+      - DISK_THRESHOLD=${DISK_THRESHOLD:-80}
+      - CHECK_INTERVAL=${CHECK_INTERVAL:-60}
+      - REPEAT_INTERVAL=${REPEAT_INTERVAL:-14400}
+      - DEBUG=${DEBUG:-0}
     volumes:
       - /proc:/host/proc:ro
-      - /:/host/root:ro
+      - ${DISK_HOST_PATH:-/usr}:/host/disk:ro
       - ./logs:/app/logs
