@@ -39,7 +39,7 @@ def main() -> int:
         monitor = build_monitor(config)
         monitor.register_signals()
         monitor.run()
-    except Exception:
+    except Exception:  # noqa: BLE001 - top-level guard; log and exit cleanly
         logger.exception("Fatal error, system monitor stopped")
         return 1
 

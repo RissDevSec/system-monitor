@@ -87,7 +87,7 @@ def healthcheck() -> bool:
     return is_alive() and notification_ok()
 
 
-if __name__ == "__main__":
+def main() -> int:
     alive = is_alive()
     notifier_ok = notification_ok()
 
@@ -96,4 +96,8 @@ if __name__ == "__main__":
     if not notifier_ok:
         print("notification path is unhealthy", file=sys.stderr)
 
-    sys.exit(0 if alive and notifier_ok else 1)
+    return 0 if alive and notifier_ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

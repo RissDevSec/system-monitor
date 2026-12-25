@@ -6,6 +6,7 @@ import signal
 import threading
 import time
 from dataclasses import dataclass
+from types import FrameType
 
 import psutil
 from loguru import logger
@@ -16,6 +17,8 @@ from heartbeat import beat, write_status
 from messages import format_alert, format_status
 from metrics import MetricReading, MetricSpec, SystemMetricsCollector
 from notifier import TelegramError, TelegramNotifier
+
+_STARTUP_WAIT_SECONDS = 1
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,7 @@ class SystemMonitor:
         self._notification_ok = True
 
     def register_signals(self) -> None:
-        def handle_shutdown(signum, frame):
+        def handle_shutdown(signum: int, _frame: FrameType | None) -> None:
             # Keep the handler minimal (no logging here): note which signal
             # arrived and wake the main loop up.
             self._stop_signal = signal.Signals(signum).name
@@ -60,9 +63,7 @@ class SystemMonitor:
 
     def check_once(self) -> CheckResult:
         readings = self._collector.collect(self._specs)
-        warnings = {
-            key: reading.is_warning for key, reading in readings.items()
-        }
+        warnings = {key: reading.is_warning for key, reading in readings.items()}
 
         notification_ok, pending_alerts = self._send_alerts(readings, warnings)
 
@@ -72,6 +73,24 @@ class SystemMonitor:
         else:
             logger.info(log_line)
 
+        self._update_health_files(
+            notification_ok=notification_ok,
+            pending_alerts=pending_alerts,
+        )
+
+        return CheckResult(
+            readings=readings,
+            warnings=warnings,
+            notification_ok=notification_ok,
+            pending_alerts=pending_alerts,
+        )
+
+    def _update_health_files(
+        self,
+        *,
+        notification_ok: bool,
+        pending_alerts: bool,
+    ) -> None:
         try:
             beat()
         except OSError as error:
@@ -84,13 +103,6 @@ class SystemMonitor:
             )
         except OSError as error:
             logger.warning("Could not write the monitor status file: {}", error)
-
-        return CheckResult(
-            readings=readings,
-            warnings=warnings,
-            notification_ok=notification_ok,
-            pending_alerts=pending_alerts,
-        )
 
     def _send_alerts(
         self,
@@ -178,10 +190,8 @@ class SystemMonitor:
         except (psutil.Error, OSError) as error:
             logger.error("Could not prime CPU sampling: {}", error)
 
-        if self._stop_event.wait(timeout=1):
-            logger.info(
-                "Received {}, system monitor stopped gracefully.", self._stop_signal
-            )
+        if self._stop_event.wait(timeout=_STARTUP_WAIT_SECONDS):
+            self._log_shutdown()
             return
 
         # Schedule from the start of each check, not from the end, so the
@@ -205,6 +215,9 @@ class SystemMonitor:
 
             next_check = max(next_check + interval, started)
 
+        self._log_shutdown()
+
+    def _log_shutdown(self) -> None:
         logger.info(
             "Received {}, system monitor stopped gracefully.", self._stop_signal
         )

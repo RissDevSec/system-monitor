@@ -10,7 +10,9 @@ from loguru import logger
 
 LOG_DIR = Path(__file__).resolve().parent / "logs"
 
-CONSOLE_FORMAT = "[<green>{time:YYYY-MM-DD HH:mm:ss}</green>] [<level>{level}</level>] {message}"
+CONSOLE_FORMAT = (
+    "[<green>{time:YYYY-MM-DD HH:mm:ss}</green>] [<level>{level}</level>] {message}"
+)
 
 
 def _debug_enabled() -> bool:

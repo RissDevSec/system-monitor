@@ -5,7 +5,10 @@ from __future__ import annotations
 import os
 
 import requests
+from dotenv import load_dotenv
 from loguru import logger
+
+from logger_config import setup_logger
 
 TELEGRAM_TIMEOUT = 5
 RETRYABLE_HTTP_STATUSES = {408, 425, 429}
@@ -112,22 +115,7 @@ class TelegramNotifier:
         return None
 
 
-def send_telegram_message(
-    message: str,
-    *,
-    bot_key: str,
-    chat_id: str,
-    timeout: int = TELEGRAM_TIMEOUT,
-) -> None:
-    """Convenience wrapper used by the standalone connection test."""
-    TelegramNotifier(bot_key, chat_id, timeout=timeout).send(message)
-
-
-def _main() -> int:
-    from dotenv import load_dotenv
-
-    from logger_config import setup_logger
-
+def main() -> int:
     load_dotenv()
     setup_logger()
 
@@ -152,4 +140,4 @@ def _main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(_main())
+    raise SystemExit(main())

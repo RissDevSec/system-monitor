@@ -12,12 +12,14 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from enum import Enum
-from typing import Callable, Iterable, Mapping
+from enum import StrEnum
+
+_MAX_BACKOFF_EXPONENT = 10
 
 
-class AlertKind(str, Enum):
+class AlertKind(StrEnum):
     FIRING = "firing"
     RESOLVED = "resolved"
     REMINDER = "reminder"
@@ -42,8 +44,9 @@ class AlertTracker:
         self._clock = clock
         self._retry_policy = retry_policy
 
-        self._notified = {key: False for key in keys}
-        self._notified_at: dict[str, float | None] = {key: None for key in keys}
+        keys = tuple(keys)
+        self._notified: dict[str, bool] = dict.fromkeys(keys, False)
+        self._notified_at: dict[str, float | None] = dict.fromkeys(keys)
 
         self._failures = 0
         self._retry_at = 0.0
@@ -76,12 +79,8 @@ class AlertTracker:
 
     def delivered(self, pending: Mapping[str, AlertKind]) -> int:
         """Record a successful send; returns how many sends failed before it."""
-        now = self._clock()
-        for key, kind in pending.items():
-            self._notified[key] = kind != AlertKind.RESOLVED
-            self._notified_at[key] = now
-
         failures = self._failures
+        self._record_state(pending)
         self.forget_failures()
         return failures
 
@@ -92,17 +91,19 @@ class AlertTracker:
         check does not retry the same undeliverable message in a loop. A later
         state change (or reminder) can still attempt delivery again.
         """
+        self._record_state(pending)
+        self.forget_failures()
+
+    def _record_state(self, pending: Mapping[str, AlertKind]) -> None:
         now = self._clock()
         for key, kind in pending.items():
             self._notified[key] = kind != AlertKind.RESOLVED
             self._notified_at[key] = now
 
-        self.forget_failures()
-
     def failed(self, retry_after: int | None = None) -> tuple[int, int]:
         """Record a failed send; returns (failures so far, seconds until retry)."""
         self._failures += 1
-        exponent = min(self._failures - 1, 10)
+        exponent = min(self._failures - 1, _MAX_BACKOFF_EXPONENT)
         backoff = min(
             self._retry_policy.base_delay * 2**exponent,
             self._retry_policy.max_delay,
