@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 SUPPORTED_PLATFORM = "linux"
 
@@ -53,7 +54,7 @@ def _env_int(
 
 
 def _validate_directory(name: str, path: str) -> None:
-    if not os.path.isdir(path):
+    if not Path(path).is_dir():
         raise ConfigError(f"{name} is not a directory: {path}")
 
 
@@ -63,8 +64,9 @@ def _validate_procfs(path: str) -> None:
     # psutil reads these two files for CPU and memory stats. Checking them here
     # turns a missing host mount into a clear startup error instead of a crash
     # in the first check.
+    procfs = Path(path)
     for filename in ("stat", "meminfo"):
-        if not os.path.isfile(os.path.join(path, filename)):
+        if not (procfs / filename).is_file():
             raise ConfigError(
                 f"PROCFS_PATH does not look like a procfs: missing {filename} in {path}"
             )

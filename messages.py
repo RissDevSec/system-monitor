@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Mapping
+from collections.abc import Mapping
 
 from alerts import AlertKind
 from metrics import MetricReading
@@ -41,4 +41,4 @@ def format_alert(
         else:
             lines.append(f"✅ INFO - {label} back to normal")
 
-    return "\n".join(lines) + "\n"
+    return "".join(f"{line}\n" for line in lines)

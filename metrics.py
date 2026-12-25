@@ -45,6 +45,8 @@ class SystemMetricsCollector:
 
     def __init__(self, procfs_path: str, disk_path: str):
         self._disk_path = disk_path
+        # psutil reads procfs through a module-level setting; this process
+        # monitors a single host procfs.
         psutil.PROCFS_PATH = procfs_path
 
     def prime_cpu(self) -> None:
